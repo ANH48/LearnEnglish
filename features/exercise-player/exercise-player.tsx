@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { type Draft, draftFromResponse, emptyDraft, toResponse } from "./exercise-draft";
+import { type Draft, draftFromResponse, emptyDraft, toPracticeResponse } from "./exercise-draft";
 import { SpeakingRecorder } from "@/features/recordings/speaking-recorder";
 import { ExerciseInputs } from "./exercise-inputs";
 import type { LearnerExercise } from "./learner-exercise";
@@ -32,7 +32,7 @@ export function ExercisePlayer({ exercise, index, lastScore, written }: Props) {
       // Reload the stored answer: the lesson page shows its latest score, and a written answer drops its old grade.
       if (submitted.ok) router.refresh();
     });
-  const response = toResponse(exercise, draft);
+  const response = toPracticeResponse(exercise, draft);
   const done = result?.ok === true;
 
   return (

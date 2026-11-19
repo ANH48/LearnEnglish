@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { draftFromResponse, emptyDraft, toPartialResponse, toResponse } from "./exercise-draft";
+import { draftFromResponse, emptyDraft, toPartialResponse, toPracticeResponse, toResponse } from "./exercise-draft";
 import { type LearnerExercise, responseText } from "./learner-exercise";
 
 const base = { id: "x", prompt: "p", points: 1, autoGraded: true };
@@ -9,10 +9,12 @@ const ordering: LearnerExercise = { ...base, type: "ordering", tokens: ["a", "is
 const writing: LearnerExercise = { ...base, type: "writing", autoGraded: false };
 
 describe("exercise drafts", () => {
-  it("saves a half-filled answer during an attempt but does not let it be submitted as practice", () => {
+  it("accepts a half-filled practice answer without marking all inputs filled", () => {
     const draft = { ...emptyDraft(blanks), answers: ["am", ""] };
     expect(toPartialResponse(blanks, draft)).toEqual({ answers: ["am", ""] });
     expect(toResponse(blanks, draft)).toBeNull();
+    expect(toPracticeResponse(blanks, draft)).toEqual({ answers: ["am", ""] });
+    expect(toPracticeResponse(blanks, emptyDraft(blanks))).toEqual({ answers: ["", ""] });
   });
   it("restores a saved choice and saved blanks", () => {
     expect(draftFromResponse(choice, { selected: [2] }).selected).toEqual([2]);
@@ -29,6 +31,7 @@ describe("exercise drafts", () => {
   it("restores written text and treats blank text as no practice answer", () => {
     expect(draftFromResponse(writing, { text: "Hello" }).text).toBe("Hello");
     expect(toResponse(writing, { ...emptyDraft(writing), text: "   " })).toBeNull();
+    expect(toPracticeResponse(writing, emptyDraft(writing))).toBeNull();
   });
   it("falls back to an empty draft for anything that is not a saved answer", () => {
     expect(draftFromResponse(choice, null)).toEqual(emptyDraft(choice));

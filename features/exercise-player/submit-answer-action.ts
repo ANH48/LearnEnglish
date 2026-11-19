@@ -57,7 +57,7 @@ export async function submitExerciseAnswerAction(exerciseId: string, response: u
   if (isTeacherGradedFillBlank(exercise.type, exercise.data)) {
     const answers = (cleaned as { answers: string[] } | null)?.answers;
     const blanks = String((exercise.data as { text?: unknown }).text ?? "").split(BLANK).length - 1;
-    if (!answers || answers.length !== blanks || answers.some((answer) => !answer.trim())) return invalid;
+    if (!answers || answers.length !== blanks) return invalid;
     // Stored ungraded; sending again puts it back in the teacher's queue.
     await saveLatestPracticeAnswer(customer.id, exerciseId, { response: { answers }, autoScore: null });
     return { ok: true, waiting: true };

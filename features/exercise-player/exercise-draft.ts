@@ -40,7 +40,7 @@ export function toPartialResponse(exercise: LearnerExercise, draft: Draft): unkn
   }
 }
 
-/** The response for a practice submit, or null while the answer is incomplete. */
+/** Whether all inputs are filled, for progress indicators. */
 export function toResponse(exercise: LearnerExercise, draft: Draft): unknown | null {
   const complete: Record<string, boolean> = {
     multiple_choice: draft.selected.length > 0,
@@ -51,6 +51,12 @@ export function toResponse(exercise: LearnerExercise, draft: Draft): unknown | n
     writing: draft.text.trim() !== "",
   };
   return complete[exercise.type] ? toPartialResponse(exercise, draft) : null;
+}
+
+/** Objective exercises can be handed in with unanswered parts. */
+export function toPracticeResponse(exercise: LearnerExercise, draft: Draft): unknown | null {
+  if (exercise.type === "writing" && !draft.text.trim()) return null;
+  return toPartialResponse(exercise, draft);
 }
 
 const numbers = (value: unknown): number[] => (Array.isArray(value) ? value.filter((v) => typeof v === "number") : []);

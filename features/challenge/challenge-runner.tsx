@@ -1,10 +1,10 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { startTransition, useEffect, useState, useTransition } from "react";
 import { SubmitButton } from "@/components/shared/submit-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { type Draft, emptyDraft, toPartialResponse, toResponse } from "@/features/exercise-player/exercise-draft";
+import { type Draft, draftFromResponse, toPartialResponse, toResponse } from "@/features/exercise-player/exercise-draft";
 import { ExerciseInputs } from "@/features/exercise-player/exercise-inputs";
 import type { LearnerExercise } from "@/features/exercise-player/learner-exercise";
 import { type ChallengeResult, submitChallengeAction } from "./challenge-actions";
@@ -20,18 +20,65 @@ const CHANGE_TEXT = {
   restore_failed: () => `Chưa đạt ${RESTORE_RATIO * 100}% nên chuỗi chưa được khôi phục. Làm lượt mới để thử lại nhé.`,
 };
 
-/** All items of one challenge on one page, submitted together and graded at once. */
+const ITEMS_PER_PAGE = 4;
+
+/** Show one section at a time and submit the entire challenge together. */
 export function ChallengeRunner({ sessionId, items, restoring, onRestart }: Props) {
-  const [drafts, setDrafts] = useState<Draft[]>(() => items.map((item) => emptyDraft(item.exercise)));
+  const [drafts, setDrafts] = useState<Draft[] | null>(null);
+  const [page, setPage] = useState(0);
   const [result, setResult] = useState<ChallengeResult | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [pending, startSubmit] = useTransition();
+  const storageKey = `learnenglish:challenge-draft:${sessionId}`;
+  useEffect(() => {
+    let responses: unknown[] = [];
+    try {
+      const saved: unknown = JSON.parse(window.localStorage.getItem(storageKey) ?? "null");
+      if (Array.isArray(saved)) responses = saved;
+    } catch {
+      // Continue with an empty draft if browser storage is unavailable.
+    }
+    startTransition(() => {
+      setDrafts((current) => current ?? items.map((item, i) => draftFromResponse(item.exercise, responses[i])));
+    });
+  }, [items, storageKey]);
+
+  if (!drafts) return <p role="status">Đang mở bài ôn…</p>;
+
   const done = result?.ok === true;
   const unanswered = items.filter((item, i) => toResponse(item.exercise, drafts[i]) === null).length;
+  const pageCount = Math.ceil(items.length / ITEMS_PER_PAGE);
+  const firstIndex = page * ITEMS_PER_PAGE;
+
+  function changeDraft(index: number, draft: Draft) {
+    if (!drafts) return;
+    const next = drafts.map((previous, i) => (i === index ? draft : previous));
+    setDrafts(next);
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify(items.map((item, i) => toPartialResponse(item.exercise, next[i]))));
+    } catch {
+      // Keep the in-memory draft usable even when browser storage is full.
+    }
+  }
+
+  function goToPage(next: number) {
+    setPage(next);
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
 
   const submit = () =>
-    startTransition(async () => {
-      setResult(await submitChallengeAction(sessionId, items.map((item, i) => toPartialResponse(item.exercise, drafts[i]))));
-      window.scrollTo({ top: 0, behavior: "smooth" });
+    startSubmit(async () => {
+      const submitted = await submitChallengeAction(sessionId, items.map((item, i) => toPartialResponse(item.exercise, drafts[i])));
+      setResult(submitted);
+      if (submitted.ok) {
+        try {
+          window.localStorage.removeItem(storageKey);
+        } catch {
+          // The submitted result is still available without browser storage.
+        }
+        goToPage(0);
+      } else {
+        window.scrollTo({ top: 0, behavior: "instant" });
+      }
     });
 
   return (
@@ -58,7 +105,13 @@ export function ChallengeRunner({ sessionId, items, restoring, onRestart }: Prop
         </p>
       )}
 
-      {items.map((item, i) => {
+      <p className="text-sm text-muted-foreground" aria-live="polite">
+        Phần {page + 1}/{pageCount}
+        {!done && ` · Đã làm đủ ${items.length - unanswered}/${items.length} mục`}
+      </p>
+
+      {items.slice(firstIndex, firstIndex + ITEMS_PER_PAGE).map((item, offset) => {
+        const i = firstIndex + offset;
         const graded = result?.ok ? result.items[i] : null;
         return (
           <Card key={i}>
@@ -75,7 +128,7 @@ export function ChallengeRunner({ sessionId, items, restoring, onRestart }: Prop
                 exercise={item.exercise}
                 draft={drafts[i]}
                 disabled={pending || done}
-                onChange={(draft) => setDrafts((all) => all.map((d, j) => (j === i ? draft : d)))}
+                onChange={(draft) => changeDraft(i, draft)}
               />
               {graded && (
                 <p className="text-sm">
@@ -90,14 +143,24 @@ export function ChallengeRunner({ sessionId, items, restoring, onRestart }: Prop
         );
       })}
 
-      {!done && (
-        <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
+        {page > 0 && (
+          <Button variant="outline" disabled={pending} onClick={() => goToPage(page - 1)}>
+            Phần trước
+          </Button>
+        )}
+        {page + 1 < pageCount && (
+          <Button variant="outline" disabled={pending} onClick={() => goToPage(page + 1)}>
+            Phần tiếp theo
+          </Button>
+        )}
+        {!done && (
           <Button onClick={submit} disabled={pending}>
             {pending ? "Đang chấm…" : "Nộp bài"}
           </Button>
-          {unanswered > 0 && <span className="text-sm text-muted-foreground">Còn {unanswered} câu chưa làm xong, vẫn nộp được.</span>}
-        </div>
-      )}
+        )}
+        {!done && unanswered > 0 && <span className="text-sm text-muted-foreground">Có thể nộp khi còn câu bỏ trống.</span>}
+      </div>
     </div>
   );
 }
